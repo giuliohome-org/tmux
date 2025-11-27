@@ -1417,8 +1417,9 @@ tty_keys_device_attributes(struct tty *tty, const char *buf, size_t len,
 	char		 tmp[128], *endptr, p[32] = { 0 }, *cp, *next;
 
 	*size = 0;
-	if (tty->flags & TTY_HAVEDA)
-		return (-1);
+	/* Always absorb DA responses, even duplicates, to prevent ghost chars */
+	/* if (tty->flags & TTY_HAVEDA)
+		return (-1); */
 
 	/* First three bytes are always \033[?. */
 	if (buf[0] != '\033')
@@ -1501,8 +1502,9 @@ tty_keys_device_attributes2(struct tty *tty, const char *buf, size_t len,
 	char		 tmp[128], *endptr, p[32] = { 0 }, *cp, *next;
 
 	*size = 0;
-	if (tty->flags & TTY_HAVEDA2)
-		return (-1);
+	/* Always absorb DA2 responses, even duplicates, to prevent ghost chars */
+	/* if (tty->flags & TTY_HAVEDA2)
+		return (-1); */
 
 	/* First three bytes are always \033[>. */
 	if (buf[0] != '\033')
@@ -1581,8 +1583,9 @@ tty_keys_extended_device_attributes(struct tty *tty, const char *buf,
 	char		 tmp[128];
 
 	*size = 0;
-	if (tty->flags & TTY_HAVEXDA)
-		return (-1);
+	/* Always absorb XDA responses, even duplicates, to prevent ghost chars */
+	/* if (tty->flags & TTY_HAVEXDA)
+		return (-1); */
 
 	/* First four bytes are always \033P>|. */
 	if (buf[0] != '\033')

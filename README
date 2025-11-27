@@ -1,87 +1,52 @@
-Welcome to tmux!
+# tmux Fork - Always Absorb DA Responses
 
-tmux is a terminal multiplexer: it enables a number of terminals to be created,
-accessed, and controlled from a single screen. tmux may be detached from a
-screen and continue running in the background, then later reattached.
+This is a fork of tmux 3.6 with modifications to prevent ghost characters caused by duplicate Device Attributes (DA) responses.
 
-This release runs on OpenBSD, FreeBSD, NetBSD, Linux, macOS and Solaris.
+## Problem
 
-* Dependencies
+When OpenSSH receives a resize signal, it can duplicate DA responses. The standard tmux behavior is:
 
-tmux depends on libevent 2.x, available from:
+1. First DA response arrives → processed normally, flag set (TTY_HAVEDA/TTY_HAVEDA2/TTY_HAVEXDA)
+2. Second (duplicate) DA response arrives → discarded because flag is already set
+3. **Problem:** Discarding means returning -1, which tells tmux "this is not a DA response, don't consume from buffer"
+4. The unconsumed DA escape sequence leaks through to the terminal as ghost characters
 
-	https://github.com/libevent/libevent/releases/latest
+## Solution
 
-It also depends on ncurses, available from:
+This fork modifies tmux to **always absorb DA responses from the input buffer**, even if they are duplicates. This prevents the escape sequences from leaking through as ghost characters in the terminal prompt.
 
-	https://invisible-mirror.net/archives/ncurses/
+## Changes Made
 
-To build tmux, a C compiler (for example gcc or clang), make, pkg-config and a
-suitable yacc (yacc or bison) are needed.
+Modified file: `tty-keys.c`
 
-* Installation
+Commented out the duplicate detection checks in three functions:
 
-To build and install tmux from a release tarball, use:
+1. **`tty_keys_device_attributes()` (line 1421-1422)**
+   - Primary DA response handler
+   - Removed check: `if (tty->flags & TTY_HAVEDA) return (-1);`
 
-	$ ./configure && make
-	$ sudo make install
+2. **`tty_keys_device_attributes2()` (line 1506-1507)**
+   - Secondary DA response handler
+   - Removed check: `if (tty->flags & TTY_HAVEDA2) return (-1);`
 
-tmux can use the utempter library to update utmp(5), if it is installed - run
-configure with --enable-utempter to enable this.
+3. **`tty_keys_extended_device_attributes()` (line 1587-1588)**
+   - Extended DA response handler
+   - Removed check: `if (tty->flags & TTY_HAVEXDA) return (-1);`
 
-To get and build the latest from version control - note that this requires
-autoconf, automake and pkg-config:
+Now all DA responses (including duplicates) are properly consumed from the input buffer, preventing ghost characters.
 
-	$ git clone https://github.com/tmux/tmux.git
-	$ cd tmux
-	$ sh autogen.sh
-	$ ./configure && make
-	$ sudo make install
+## Building
 
-* Contributing
+```bash
+$ ./configure && make
+$ sudo make install
+```
 
-Bug reports, feature suggestions and especially code contributions are most
-welcome. Please send by email to:
+## Original tmux
 
-	tmux-users@googlegroups.com
+This fork is based on tmux 3.6. For the original tmux project, visit:
+https://github.com/tmux/tmux
 
-Or open a GitHub issue or pull request.
+## License
 
-* Documentation
-
-For documentation on using tmux, see the tmux.1 manpage. View it from the
-source tree with:
-
-	$ nroff -mdoc tmux.1|less
-
-A small example configuration is in example_tmux.conf.
-
-Other documentation is available in the wiki:
-
-	https://github.com/tmux/tmux/wiki
-
-Also see the tmux FAQ at:
-
-	https://github.com/tmux/tmux/wiki/FAQ
-
-A bash(1) completion file is at:
-
-	https://github.com/scop/bash-completion/blob/main/completions/tmux
-
-For debugging, run tmux with -v and -vv to generate server and client log files
-in the current directory.
-
-* Support
-
-The tmux mailing list for general discussion and bug reports is:
-
-	https://groups.google.com/forum/#!forum/tmux-users
-
-Subscribe by sending an email to:
-
-	tmux-users+subscribe@googlegroups.com
-
-* License
-
-This file and the CHANGES files are licensed under the ISC license. All other
-files have a license and copyright notice at their start.
+Same as original tmux. See COPYING file for details.
