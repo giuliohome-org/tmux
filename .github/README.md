@@ -1,95 +1,52 @@
-# Welcome to tmux!
+# tmux Fork - Always Absorb DA Responses
 
-tmux is a terminal multiplexer: it enables a number of terminals to be created,
-accessed, and controlled from a single screen. tmux may be detached from a
-screen and continue running in the background, then later reattached.
+This is a fork of tmux 3.6 with modifications to prevent ghost characters caused by duplicate Device Attributes (DA) responses.
 
-This release runs on OpenBSD, FreeBSD, NetBSD, Linux, macOS and Solaris.
+## Problem
 
-## Dependencies
+When OpenSSH receives a resize signal, it can duplicate DA responses. The standard tmux behavior is:
 
-tmux depends on [libevent](https://libevent.org) 2.x, available from [this
-page](https://github.com/libevent/libevent/releases/latest).
+1. First DA response arrives → processed normally, flag set (TTY_HAVEDA/TTY_HAVEDA2/TTY_HAVEXDA)
+2. Second (duplicate) DA response arrives → discarded because flag is already set
+3. **Problem:** Discarding means returning -1, which tells tmux "this is not a DA response, don't consume from buffer"
+4. The unconsumed DA escape sequence leaks through to the terminal as ghost characters
 
-It also depends on [ncurses](https://www.gnu.org/software/ncurses/), available
-from [this page](https://invisible-mirror.net/archives/ncurses/).
+## Solution
 
-To build tmux, a C compiler (for example gcc or clang), make, pkg-config and a
-suitable yacc (yacc or bison) are needed.
+This fork modifies tmux to **always absorb DA responses from the input buffer**, even if they are duplicates. This prevents the escape sequences from leaking through as ghost characters in the terminal prompt.
 
-## Installation
+## Changes Made
 
-### Binary packages
+Modified file: `tty-keys.c`
 
-Some platforms provide binary packages for tmux, although these are sometimes
-out of date. Examples are listed on
-[this page](https://github.com/tmux/tmux/wiki/Installing).
+Commented out the duplicate detection checks in three functions:
 
-### From release tarball
+1. **`tty_keys_device_attributes()` (line 1421-1422)**
+   - Primary DA response handler
+   - Removed check: `if (tty->flags & TTY_HAVEDA) return (-1);`
 
-To build and install tmux from a release tarball, use:
+2. **`tty_keys_device_attributes2()` (line 1506-1507)**
+   - Secondary DA response handler
+   - Removed check: `if (tty->flags & TTY_HAVEDA2) return (-1);`
 
-~~~bash
-./configure && make
-sudo make install
-~~~
+3. **`tty_keys_extended_device_attributes()` (line 1587-1588)**
+   - Extended DA response handler
+   - Removed check: `if (tty->flags & TTY_HAVEXDA) return (-1);`
 
-tmux can use the utempter library to update utmp(5), if it is installed - run
-configure with `--enable-utempter` to enable this.
+Now all DA responses (including duplicates) are properly consumed from the input buffer, preventing ghost characters.
 
-For more detailed instructions on building and installing tmux, see
-[this page](https://github.com/tmux/tmux/wiki/Installing).
+## Building
 
-### From version control
+```bash
+$ ./configure && make
+$ sudo make install
+```
 
-To get and build the latest from version control - note that this requires
-`autoconf`, `automake` and `pkg-config`:
+## Original tmux
 
-~~~bash
-git clone https://github.com/tmux/tmux.git
-cd tmux
-sh autogen.sh
-./configure && make
-~~~
+This fork is based on tmux 3.6. For the original tmux project, visit:
+https://github.com/tmux/tmux
 
-## Contributing
+## License
 
-Bug reports, feature suggestions and especially code contributions are most
-welcome. Please send by email to:
-
-tmux-users@googlegroups.com
-
-Or open a GitHub issue or pull request. **Please read [this
-document](CONTRIBUTING.md) before opening an issue.**
-
-There is [a list of suggestions for contributions](https://github.com/tmux/tmux/wiki/Contributing).
-Please feel free to ask on the mailing list if you're thinking of working on something or need
-further information.
-
-## Documentation
-
-For documentation on using tmux, see the tmux.1 manpage. View it from the
-source tree with:
-
-~~~bash
-nroff -mdoc tmux.1|less
-~~~
-
-A small example configuration is in `example_tmux.conf`.
-
-And a bash(1) completion file at:
-
-https://github.com/scop/bash-completion/blob/main/completions/tmux
-
-For debugging, run tmux with `-v` or `-vv` to generate server and client log
-files in the current directory.
-
-## Support
-
-The tmux mailing list for general discussion and bug reports is:
-
-https://groups.google.com/forum/#!forum/tmux-users
-
-Subscribe by sending an email to:
-
-tmux-users+subscribe@googlegroups.com
+Same as original tmux. See COPYING file for details.
